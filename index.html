@@ -154,7 +154,7 @@
               </label>
               <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 cursor-pointer has-[:checked]:border-indigo-500">
                 <input type="radio" name="exportMode" value="files" class="mt-0.5 accent-indigo-500" />
-                <span><span class="block text-xs font-semibold text-zinc-100">Normal files, no ZIP</span><span class="block text-[11px] text-zinc-400">Downloads each file separately, without folders</span></span>
+                <span><span class="block text-xs font-semibold text-zinc-100">Folder, no ZIP</span><span class="block text-[11px] text-zinc-400">Saves a real folder to your computer (desktop Chrome or Edge)</span></span>
               </label>
             </div>
             <div id="passwordPanel" class="hidden mt-3 space-y-2">
@@ -649,6 +649,22 @@
       }
     }
 
+    // Never overwrite a file already in the folder: add (2), (3)... instead
+    async function freeName(dir, name) {
+      const dot = name.lastIndexOf('.');
+      const cut = dot > 0 ? dot : name.length;
+      let candidate = name;
+      for (let n = 2; ; n++) {
+        try {
+          await dir.getFileHandle(candidate);
+        } catch (err) {
+          if (err.name === 'NotFoundError') return candidate;
+          if (err.name !== 'TypeMismatchError') throw err;
+        }
+        candidate = `${name.slice(0, cut)} (${n})${name.slice(cut)}`;
+      }
+    }
+
     async function executeLocalSort() {
       if (!state.directoryHandle) return;
       try {
@@ -677,7 +693,7 @@
             dirCache[cat.name] = await currentDir.getDirectoryHandle(cat.name, { create: true });
           }
           const targetDir = dirCache[cat.name];
-          const newFileHandle = await targetDir.getFileHandle(item.name, { create: true });
+          const newFileHandle = await targetDir.getFileHandle(await freeName(targetDir, item.name), { create: true });
           const writable = await newFileHandle.createWritable();
           if (item.fileObj) {
             await writable.write(item.fileObj);
@@ -722,7 +738,7 @@
     function updateExportUI() {
       const mode = getExportMode();
       passwordPanel.classList.toggle('hidden', mode !== 'locked');
-      exportBtnText.textContent = { zip: 'Download ZIP', locked: 'Download locked ZIP', files: 'Download files' }[mode];
+      exportBtnText.textContent = { zip: 'Download ZIP', locked: 'Download locked ZIP', files: 'Save folder' }[mode];
     }
 
     function getFileData(item) {
@@ -772,20 +788,22 @@
       return writer.close();
     }
 
-    async function downloadSeparately() {
-      const used = new Set();
-      for (const item of state.files) {
-        saveBlob(getFileData(item), uniquePath(item.name, used));
-        await new Promise(resolve => setTimeout(resolve, 400));
-      }
-    }
-
     async function runExport() {
       const mode = getExportMode();
       const password = mode === 'locked' ? zipPassword.value : '';
 
-      if (mode === 'files' && !state.files.length) {
-        showToast('Add at least one file to download.', 'error');
+      if (mode === 'files') {
+        if (typeof window.showDirectoryPicker !== 'function') {
+          showToast('This browser cannot save folders. Use desktop Chrome or Edge, or choose ZIP.', 'error');
+          return;
+        }
+        try {
+          state.directoryHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        } catch (err) {
+          if (err.name !== 'AbortError') showToast('Could not open that folder.', 'error');
+          return;
+        }
+        await executeLocalSort();
         return;
       }
       if (mode === 'locked') {
@@ -804,7 +822,7 @@
           return;
         }
       }
-      if (mode !== 'files' && typeof zip === 'undefined') {
+      if (typeof zip === 'undefined') {
         showToast('ZIP library failed to load. Check your internet connection.', 'error');
         return;
       }
@@ -813,15 +831,10 @@
         downloadZipBtn.disabled = true;
         exportBtnText.textContent = 'Working...';
         let done;
-        if (mode === 'files') {
-          await downloadSeparately();
-          done = `Started ${state.files.length} download(s). Allow multiple downloads if your browser asks.`;
-        } else {
-          const name = `DaySort_${getFolderPathParts().join('-')}.zip`;
-          saveBlob(await buildZip(password, zipEncryption.value === 'legacy'), name);
-          done = mode === 'locked' ? 'Password-protected ZIP downloaded.' : 'ZIP downloaded.';
-          zipPassword.value = zipPasswordConfirm.value = '';
-        }
+        const name = `DaySort_${getFolderPathParts().join('-')}.zip`;
+        saveBlob(await buildZip(password, zipEncryption.value === 'legacy'), name);
+        done = mode === 'locked' ? 'Password-protected ZIP downloaded.' : 'ZIP downloaded.';
+        zipPassword.value = zipPasswordConfirm.value = '';
         logActivity(done, 'success');
         showToast(done, 'success');
       } catch (err) {
