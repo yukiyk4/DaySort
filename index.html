@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DaySort — Daily Folder & File Organizer</title>
+  <!-- Tailwind CSS -->
+  <link rel="stylesheet" href="tailwind.css" />
+  <!-- Inter Font -->
+  <!-- zip.js for ZIP export, with password support -->
+  <script src="zip.min.js"></script>
+  
+  <style>
+    /* Custom subtle dark scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+    .drop-zone-active {
+      border-color: #6366f1 !important;
+      background-color: rgba(99, 102, 241, 0.12) !important;
+      transform: scale(1.01);
+    }
+    /* Ensure native date picker calendar icon is visible in dark mode */
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
+  </style>
+<link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <style>@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(fonts/inter-latin-700-normal.woff2) format('woff2')}</style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-zinc-900/90 backdrop-blur-md border-b border-zinc-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shadow-indigo-950/50">
+          <!-- Folder Sort SVG Icon -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 11v6m0 0l-2.5-2.5M12 17l2.5-2.5" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white leading-none">DaySort</h1>
+          <p class="text-xs text-zinc-400 mt-0.5">Daily folder creator & automatic file sorter</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span id="apiSupportBadge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border">
+          <!-- Populated by JS -->
+        </span>
+        <button id="loadSamplesBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-zinc-800 border border-zinc-700 rounded-lg hover:bg-zinc-700 active:scale-[0.98] transition">
+          <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          Load Sample Files
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Banner / Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Setup, Destination, Drop Zone, Rules -->
+      <div class="lg:col-span-6 space-y-6">
+
+        <!-- Step 1: Daily Folder Settings -->
+        <section class="bg-zinc-900 rounded-2xl border border-zinc-800 shadow-lg shadow-black/20 p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-xs font-bold flex items-center justify-center">1</span>
+              <h2 class="text-sm font-semibold text-zinc-100">Daily Folder Configuration</h2>
+            </div>
+            <span id="folderPreviewPill" class="text-xs font-mono font-medium bg-zinc-800 text-indigo-300 px-2.5 py-1 rounded-md border border-zinc-700">
+              2026-12-29/
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="datePicker" class="block text-xs font-medium text-zinc-400 mb-1.5">Folder Date</label>
+              <input id="datePicker" type="date" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500" />
+            </div>
+            <div>
+              <label for="formatSelect" class="block text-xs font-medium text-zinc-400 mb-1.5">Naming Format</label>
+              <select id="formatSelect" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                <option value="YYYY-MM-DD">YYYY-MM-DD (e.g. 2026-12-29)</option>
+                <option value="DD-MM-YYYY">DD-MM-YYYY (e.g. 29-12-2026)</option>
+                <option value="YYYY/MM/DD">YYYY/MM/DD (Nested date folders)</option>
+                <option value="CUSTOM_PREFIX">Custom Prefix + Date</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="customPrefixWrapper" class="mt-3 hidden">
+            <label for="customPrefixInput" class="block text-xs font-medium text-zinc-400 mb-1.5">Custom Prefix</label>
+            <input id="customPrefixInput" type="text" value="Daily_" placeholder="e.g. Daily_ or Backup_" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500" />
+          </div>
+        </section>
+
+        <!-- Step 2: Drop Files to Sort -->
+        <section class="bg-zinc-900 rounded-2xl border border-zinc-800 shadow-lg shadow-black/20 p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-xs font-bold flex items-center justify-center">2</span>
+              <h2 class="text-sm font-semibold text-zinc-100">Add Files to Sort <span class="text-zinc-500 font-normal">(Optional)</span></h2>
+            </div>
+            <button id="clearFilesBtn" type="button" class="text-xs font-medium text-zinc-400 hover:text-rose-400 transition hidden">Clear all</button>
+          </div>
+
+          <div id="dropZone" class="border-2 border-dashed border-zinc-700 bg-zinc-950/50 rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all duration-150 hover:border-indigo-500/70 hover:bg-zinc-800/40">
+            <input id="fileInput" type="file" multiple class="hidden" />
+            <div class="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 flex items-center justify-center mx-auto mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <p class="text-sm font-medium text-zinc-200">Drag & drop files here, or <span class="text-indigo-400 underline underline-offset-2">browse</span></p>
+            <p class="text-xs text-zinc-500 mt-1">Or leave empty to just create today's clean folder structure.</p>
+          </div>
+
+          <fieldset class="mt-5">
+            <legend class="text-xs font-semibold text-zinc-300 mb-2">Export as</legend>
+            <div class="space-y-2">
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 cursor-pointer has-[:checked]:border-indigo-500">
+                <input type="radio" name="exportMode" value="zip" class="mt-0.5 accent-indigo-500" checked />
+                <span><span class="block text-xs font-semibold text-zinc-100">ZIP</span><span class="block text-[11px] text-zinc-400">One archive with your dated folders</span></span>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 cursor-pointer has-[:checked]:border-indigo-500">
+                <input type="radio" name="exportMode" value="locked" class="mt-0.5 accent-indigo-500" />
+                <span><span class="block text-xs font-semibold text-zinc-100">ZIP with password</span><span class="block text-[11px] text-zinc-400">Asks for your password to open the files</span></span>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 cursor-pointer has-[:checked]:border-indigo-500">
+                <input type="radio" name="exportMode" value="files" class="mt-0.5 accent-indigo-500" />
+                <span><span class="block text-xs font-semibold text-zinc-100">Normal files, no ZIP</span><span class="block text-[11px] text-zinc-400">Downloads each file separately, without folders</span></span>
+              </label>
+            </div>
+            <div id="passwordPanel" class="hidden mt-3 space-y-2">
+              <input id="zipPassword" type="password" autocomplete="new-password" placeholder="Password" aria-label="Password" class="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500" />
+              <input id="zipPasswordConfirm" type="password" autocomplete="new-password" placeholder="Type password again" aria-label="Confirm password" class="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500" />
+              <select id="zipEncryption" aria-label="Encryption type" class="w-full rounded-lg bg-zinc-950 border border-zinc-700 px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500">
+                <option value="aes">Strong (AES-256), open with 7-Zip or WinRAR</option>
+                <option value="legacy">Basic (weak), opens in Windows Explorer</option>
+              </select>
+              <label class="flex items-center gap-2 text-[11px] text-zinc-400"><input id="showPassword" type="checkbox" class="accent-indigo-500" /> Show password</label>
+              <p class="text-[11px] text-zinc-500">File names stay visible without the password. A forgotten password cannot be recovered.</p>
+            </div>
+          </fieldset>
+
+          <!-- Action Buttons -->
+          <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="selectDestBtn" type="button" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold shadow-sm hover:bg-brand-500 active:scale-[0.98] transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+              </svg>
+              <span id="selectDestBtnText">Select Destination Folder</span>
+            </button>
+
+            <button id="downloadZipBtn" type="button" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-100 text-sm font-semibold shadow-sm hover:bg-zinc-700 active:scale-[0.98] transition">
+              <svg class="w-4 h-4 text-zinc-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+              </svg>
+              <span id="exportBtnText">Download ZIP</span>
+            </button>
+          </div>
+
+          <!-- Selected Local Folder Execution Bar -->
+          <div id="localDestBar" class="mt-4 hidden p-3.5 rounded-xl bg-emerald-950/50 border border-emerald-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-emerald-400">Connected local folder:</p>
+              <p id="localDestName" class="text-sm font-semibold text-emerald-100 truncate">—</p>
+            </div>
+            <button id="runLocalSortBtn" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 active:scale-[0.98] transition shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Create & Sort Here
+            </button>
+          </div>
+        </section>
+
+        <!-- Step 3: Customizable Category Rules -->
+        <section class="bg-zinc-900 rounded-2xl border border-zinc-800 shadow-lg shadow-black/20 p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-xs font-bold flex items-center justify-center">3</span>
+              <h2 class="text-sm font-semibold text-zinc-100">Subfolder Categories & Rules</h2>
+            </div>
+            <span class="text-xs text-zinc-500">Toggle to include</span>
+          </div>
+
+          <div id="categoriesList" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Add Custom Category Form -->
+          <form id="addCategoryForm" class="mt-4 pt-4 border-t border-zinc-800 grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input id="newCatName" type="text" placeholder="Folder name (e.g. Design)" class="sm:col-span-5 rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-100 placeholder-zinc-500 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" required />
+            <input id="newCatExts" type="text" placeholder=".psd, .ai, .fig" class="sm:col-span-5 rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-100 placeholder-zinc-500 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" required />
+            <button type="submit" class="sm:col-span-2 inline-flex items-center justify-center rounded-lg bg-zinc-100 text-zinc-900 text-xs font-semibold px-3 py-1.5 hover:bg-white transition">
+              Add
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Live Tree Preview & Activity Log -->
+      <div class="lg:col-span-6 space-y-6">
+
+        <!-- Live Folder Tree Preview -->
+        <section class="bg-zinc-900 rounded-2xl border border-zinc-800 shadow-lg shadow-black/20 overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-zinc-800 bg-zinc-900/90 flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold text-zinc-100">Live Folder Tree Preview</h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Exact structure that will be created</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span id="statFolders" class="px-2.5 py-1 rounded-full bg-zinc-800 border border-zinc-700 font-medium text-zinc-200">0 folders</span>
+              <span id="statFiles" class="px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 font-medium text-indigo-300">0 files</span>
+            </div>
+          </div>
+
+          <div id="treePreview" class="p-5 font-sans text-sm max-h-[460px] overflow-y-auto bg-zinc-950/30">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- Activity Log -->
+        <section class="bg-zinc-900 rounded-2xl border border-zinc-800 shadow-lg shadow-black/20 overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-zinc-100">Activity Log</h2>
+            <button id="clearLogBtn" type="button" class="text-xs text-zinc-400 hover:text-zinc-200 transition">Clear</button>
+          </div>
+          <div id="activityLog" class="p-4 space-y-2 max-h-48 overflow-y-auto text-xs font-mono bg-zinc-950/60">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="border-t border-zinc-800 bg-zinc-900 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-400">
+      <span><strong class="text-zinc-200">DaySort</strong> runs 100% locally in your browser. Your files are never uploaded to any server.</span>
+      <span>Uses File System Access API &amp; zip.js</span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // DaySort Application State & Default Rules
+    // =========================================================================
+    const DEFAULT_CATEGORIES = [
+      { id: 'images', name: 'Images', enabled: true, color: 'text-pink-300 bg-pink-500/15 border-pink-500/30', exts: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'heic', 'tiff'] },
+      { id: 'documents', name: 'Documents', enabled: true, color: 'text-blue-300 bg-blue-500/15 border-blue-500/30', exts: ['pdf', 'doc', 'docx', 'txt', 'rtf', 'odt', 'md', 'ppt', 'pptx'] },
+      { id: 'spreadsheets', name: 'Spreadsheets', enabled: true, color: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30', exts: ['xls', 'xlsx', 'csv', 'ods', 'tsv'] },
+      { id: 'videos', name: 'Videos', enabled: true, color: 'text-purple-300 bg-purple-500/15 border-purple-500/30', exts: ['mp4', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'flv'] },
+      { id: 'audio', name: 'Audio', enabled: true, color: 'text-amber-300 bg-amber-500/15 border-amber-500/30', exts: ['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a'] },
+      { id: 'archives', name: 'Archives', enabled: true, color: 'text-orange-300 bg-orange-500/15 border-orange-500/30', exts: ['zip', 'rar', '7z', 'tar', 'gz', 'bz2'] },
+      { id: 'code', name: 'Code', enabled: true, color: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/30', exts: ['html', 'css', 'js', 'ts', 'jsx', 'tsx', 'py', 'java', 'cpp', 'c', 'json', 'xml', 'sql', 'sh', 'php'] },
+      { id: 'others', name: 'Others', enabled: true, color: 'text-zinc-300 bg-zinc-700/50 border-zinc-600/60', exts: [], isFallback: true }
+    ];
+
+    const state = {
+      categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
+      files: [], // Array of { id, name, size, ext, fileObj (File | null), isSample }
+      directoryHandle: null,
+      logs: []
+    };
+
+    // DOM References
+    const datePicker = document.getElementById('datePicker');
+    const formatSelect = document.getElementById('formatSelect');
+    const customPrefixWrapper = document.getElementById('customPrefixWrapper');
+    const customPrefixInput = document.getElementById('customPrefixInput');
+    const folderPreviewPill = document.getElementById('folderPreviewPill');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const clearFilesBtn = document.getElementById('clearFilesBtn');
+    const loadSamplesBtn = document.getElementById('loadSamplesBtn');
+    const selectDestBtn = document.getElementById('selectDestBtn');
+    const selectDestBtnText = document.getElementById('selectDestBtnText');
+    const downloadZipBtn = document.getElementById('downloadZipBtn');
+    const localDestBar = document.getElementById('localDestBar');
+    const localDestName = document.getElementById('localDestName');
+    const runLocalSortBtn = document.getElementById('runLocalSortBtn');
+    const categoriesList = document.getElementById('categoriesList');
+    const addCategoryForm = document.getElementById('addCategoryForm');
+    const newCatName = document.getElementById('newCatName');
+    const newCatExts = document.getElementById('newCatExts');
+    const treePreview = document.getElementById('treePreview');
+    const statFolders = document.getElementById('statFolders');
+    const statFiles = document.getElementById('statFiles');
+    const activityLog = document.getElementById('activityLog');
+    const clearLogBtn = document.getElementById('clearLogBtn');
+    const apiSupportBadge = document.getElementById('apiSupportBadge');
+    const toastContainer = document.getElementById('toastContainer');
+
+    // =========================================================================
+    // Initialization
+    // =========================================================================
+    function init() {
+      // Set default date to today (local timezone)
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      datePicker.value = `${yyyy}-${mm}-${dd}`;
+
+      // Check File System Access API support
+      const hasFS = typeof window.showDirectoryPicker === 'function';
+      apiSupportBadge.classList.remove('hidden');
+      if (hasFS) {
+        apiSupportBadge.className = 'hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border bg-emerald-500/10 text-emerald-300 border-emerald-500/30';
+        apiSupportBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Local Folder API Ready`;
+      } else {
+        apiSupportBadge.className = 'hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border bg-amber-500/10 text-amber-300 border-amber-500/30';
+        apiSupportBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> ZIP Mode Fallback`;
+      }
+
+      logActivity('Ready. Configure your daily folder or drop files to begin.');
+      renderCategories();
+      renderTree();
+    }
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+    function getFolderPathParts() {
+      const raw = datePicker.value || new Date().toISOString().slice(0, 10);
+      const [yyyy, mm, dd] = raw.split('-');
+      const format = formatSelect.value;
+
+      if (format === 'DD-MM-YYYY') return [`${dd}-${mm}-${yyyy}`];
+      if (format === 'YYYY/MM/DD') return [yyyy, mm, dd];
+      if (format === 'CUSTOM_PREFIX') {
+        const prefix = (customPrefixInput.value || 'Daily_').trim().replace(/[\/\\:*?"<>|]/g, '_');
+        return [`${prefix}${yyyy}-${mm}-${dd}`];
+      }
+      return [`${yyyy}-${mm}-${dd}`];
+    }
+
+    function getFolderDisplayPath() {
+      return getFolderPathParts().join('/') + '/';
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function getExtension(filename) {
+      const idx = filename.lastIndexOf('.');
+      if (idx === -1 || idx === filename.length - 1) return '';
+      return filename.slice(idx + 1).toLowerCase();
+    }
+
+    function resolveCategory(ext) {
+      for (const cat of state.categories) {
+        if (!cat.enabled || cat.isFallback) continue;
+        if (cat.exts.includes(ext)) return cat;
+      }
+      const fallback = state.categories.find(c => c.isFallback && c.enabled);
+      return fallback || { id: 'uncategorized', name: 'Others', color: 'text-zinc-300 bg-zinc-700/50 border-zinc-600/60' };
+    }
+
+    function showToast(message, type = 'success') {
+      const el = document.createElement('div');
+      const palette = {
+        success: 'bg-emerald-950 text-emerald-100 border-emerald-700/80',
+        info: 'bg-zinc-900 text-zinc-100 border-zinc-700',
+        error: 'bg-rose-950 text-rose-100 border-rose-700/80'
+      }[type] || 'bg-zinc-900 text-zinc-100 border-zinc-700';
+
+      el.className = `pointer-events-auto rounded-xl border px-4 py-3 text-xs font-medium shadow-xl shadow-black/40 flex items-center gap-2.5 transition-all duration-300 ${palette}`;
+      el.innerHTML = `<span>${message}</span>`;
+      toastContainer.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function logActivity(msg, type = 'info') {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      const color = type === 'success' ? 'text-emerald-400' : type === 'error' ? 'text-rose-400' : 'text-zinc-300';
+      state.logs.unshift({ time, msg, color });
+      if (state.logs.length > 50) state.logs.pop();
+      renderLogs();
+    }
+
+    // =========================================================================
+    // Rendering
+    // =========================================================================
+    function renderLogs() {
+      if (!state.logs.length) {
+        activityLog.innerHTML = `<div class="text-zinc-500 italic">No activity yet.</div>`;
+        return;
+      }
+      activityLog.innerHTML = state.logs.map(l => `
+        <div class="flex gap-2 leading-relaxed">
+          <span class="text-zinc-500 shrink-0">[${l.time}]</span>
+          <span class="${l.color}">${escapeHtml(l.msg)}</span>
+        </div>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
+    function renderCategories() {
+      categoriesList.innerHTML = state.categories.map(cat => `
+        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 hover:bg-zinc-800/70 transition">
+          <label class="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
+            <input type="checkbox" ${cat.enabled ? 'checked' : ''} data-toggle-cat="${cat.id}" class="rounded border-zinc-600 bg-zinc-900 accent-indigo-500 text-brand-600 focus:ring-brand-500 w-4 h-4 cursor-pointer" />
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-zinc-100">${escapeHtml(cat.name)}</span>
+                ${cat.isFallback ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700 font-medium">fallback</span>' : ''}
+              </div>
+              <p class="text-[11px] text-zinc-400 truncate mt-0.5">
+                ${cat.isFallback ? 'Any unmatched file types' : cat.exts.map(e => '.' + e).join(', ')}
+              </p>
+            </div>
+          </label>
+          ${cat.isCustom ? `
+            <button type="button" data-delete-cat="${cat.id}" class="text-zinc-500 hover:text-rose-400 p-1 rounded" title="Remove category">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          ` : ''}
+        </div>
+      `).join('');
+
+      // Attach listeners
+      categoriesList.querySelectorAll('[data-toggle-cat]').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const id = e.target.getAttribute('data-toggle-cat');
+          const found = state.categories.find(c => c.id === id);
+          if (found) found.enabled = e.target.checked;
+          renderTree();
+        });
+      });
+
+      categoriesList.querySelectorAll('[data-delete-cat]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.getAttribute('data-delete-cat');
+          state.categories = state.categories.filter(c => c.id !== id);
+          logActivity(`Removed custom category.`);
+          renderCategories();
+          renderTree();
+        });
+      });
+    }
+
+    function renderTree() {
+      const displayPath = getFolderDisplayPath();
+      folderPreviewPill.textContent = displayPath;
+      clearFilesBtn.classList.toggle('hidden', state.files.length === 0);
+
+      // Group files by resolved category
+      const enabledCats = state.categories.filter(c => c.enabled);
+      const grouped = {};
+      enabledCats.forEach(c => { grouped[c.name] = { meta: c, files: [] }; });
+
+      state.files.forEach(f => {
+        const cat = resolveCategory(f.ext);
+        if (!grouped[cat.name]) {
+          grouped[cat.name] = { meta: cat, files: [] };
+        }
+        grouped[cat.name].files.push(f);
+      });
+
+      const folderNames = Object.keys(grouped);
+      statFolders.textContent = `${folderNames.length} subfolder${folderNames.length === 1 ? '' : 's'}`;
+      statFiles.textContent = `${state.files.length} file${state.files.length === 1 ? '' : 's'}`;
+
+      const subfolderHtml = folderNames.map(name => {
+        const group = grouped[name];
+        const count = group.files.length;
+        const filesHtml = group.files.map(file => `
+          <div class="flex items-center justify-between gap-2 pl-6 pr-2 py-1.5 rounded-lg hover:bg-zinc-800/50 group">
+            <div class="flex items-center gap-2 min-w-0">
+              <svg class="w-3.5 h-3.5 text-zinc-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+              <span class="text-xs text-zinc-200 truncate font-medium">${escapeHtml(file.name)}</span>
+              ${file.isSample ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">sample</span>' : ''}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-[11px] text-zinc-500">${formatBytes(file.size)}</span>
+              <button type="button" data-remove-file="${file.id}" class="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 transition" title="Remove file">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        return `
+          <div class="relative pl-5 pb-2 border-l border-zinc-800 ml-2.5 last:border-l-transparent">
+            <span class="absolute left-0 top-3.5 w-4 h-px bg-zinc-800"></span>
+            <div class="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg bg-zinc-900 border border-zinc-800">
+              <div class="flex items-center gap-2 min-w-0">
+                <svg class="w-4 h-4 text-indigo-400 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                </svg>
+                <span class="text-xs font-semibold text-zinc-100 truncate">${escapeHtml(name)}/</span>
+              </div>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border ${count > 0 ? group.meta.color : 'text-zinc-500 bg-zinc-950 border-zinc-800'}">
+                ${count} ${count === 1 ? 'file' : 'files'}
+              </span>
+            </div>
+            ${count > 0 ? `<div class="mt-1 space-y-0.5">${filesHtml}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      treePreview.innerHTML = `
+        <div class="flex items-center gap-2.5 pb-3">
+          <div class="w-7 h-7 rounded-lg bg-brand-600 text-white flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+            </svg>
+          </div>
+          <span class="text-sm font-bold text-white font-mono">${escapeHtml(displayPath)}</span>
+        </div>
+        <div class="mt-1">
+          ${subfolderHtml || '<p class="text-xs text-zinc-500 italic pl-4">No subfolders selected.</p>'}
+        </div>
+      `;
+
+      // Remove file handlers
+      treePreview.querySelectorAll('[data-remove-file]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.getAttribute('data-remove-file');
+          state.files = state.files.filter(f => f.id !== id);
+          renderTree();
+        });
+      });
+    }
+
+    // =========================================================================
+    // File Handling
+    // =========================================================================
+    function addFiles(fileList) {
+      let added = 0;
+      for (const file of fileList) {
+        const id = 'f_' + Math.random().toString(36).slice(2, 10);
+        state.files.push({
+          id,
+          name: file.name,
+          size: file.size,
+          ext: getExtension(file.name),
+          fileObj: file,
+          isSample: false
+        });
+        added++;
+      }
+      if (added > 0) {
+        logActivity(`Added ${added} file${added === 1 ? '' : 's'} to queue.`);
+        renderTree();
+      }
+    }
+
+    function loadSampleFiles() {
+      const samples = [
+        { name: 'vacation_beach.jpg', size: 2450120 },
+        { name: 'logo_export.png', size: 412890 },
+        { name: 'project_proposal.pdf', size: 1180400 },
+        { name: 'meeting_notes.docx', size: 84200 },
+        { name: 'q4_budget.xlsx', size: 320500 },
+        { name: 'product_demo.mp4', size: 18420000 },
+        { name: 'podcast_intro.mp3', size: 4210000 },
+        { name: 'backup_assets.zip', size: 9540000 },
+        { name: 'app_component.jsx', size: 14200 },
+        { name: 'notes_readme.unknown', size: 2048 }
+      ];
+      samples.forEach(s => {
+        const id = 's_' + Math.random().toString(36).slice(2, 10);
+        state.files.push({
+          id,
+          name: s.name,
+          size: s.size,
+          ext: getExtension(s.name),
+          fileObj: null,
+          isSample: true
+        });
+      });
+      logActivity(`Loaded ${samples.length} sample files to preview sorting.`, 'info');
+      showToast('Loaded sample files into the preview tree!', 'info');
+      renderTree();
+    }
+
+    // =========================================================================
+    // Real Local Folder API (File System Access API)
+    // =========================================================================
+    async function selectDestinationFolder() {
+      if (typeof window.showDirectoryPicker !== 'function') {
+        showToast('Your browser does not support direct local folder access. Use the export button instead!', 'error');
+        logActivity('File System Access API not supported in this browser.', 'error');
+        return;
+      }
+
+      try {
+        const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        state.directoryHandle = handle;
+        localDestName.textContent = handle.name;
+        localDestBar.classList.remove('hidden');
+        selectDestBtnText.textContent = 'Change Destination Folder';
+        logActivity(`Selected local destination: "${handle.name}"`, 'success');
+        showToast(`Connected to folder "${handle.name}". Click "Create & Sort Here" to execute!`, 'info');
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          logActivity(`Folder selection error: ${err.message}`, 'error');
+          showToast('Could not open destination folder.', 'error');
+        }
+      }
+    }
+
+    async function executeLocalSort() {
+      if (!state.directoryHandle) return;
+      try {
+        runLocalSortBtn.disabled = true;
+        runLocalSortBtn.textContent = 'Working...';
+
+        // 1. Create daily folder path (supports nested YYYY/MM/DD)
+        const parts = getFolderPathParts();
+        let currentDir = state.directoryHandle;
+        for (const part of parts) {
+          currentDir = await currentDir.getDirectoryHandle(part, { create: true });
+        }
+
+        // 2. Create enabled category subfolders
+        const enabledCats = state.categories.filter(c => c.enabled);
+        const dirCache = {};
+        for (const cat of enabledCats) {
+          dirCache[cat.name] = await currentDir.getDirectoryHandle(cat.name, { create: true });
+        }
+
+        // 3. Copy files into their respective subfolders
+        let writtenCount = 0;
+        for (const item of state.files) {
+          const cat = resolveCategory(item.ext);
+          if (!dirCache[cat.name]) {
+            dirCache[cat.name] = await currentDir.getDirectoryHandle(cat.name, { create: true });
+          }
+          const targetDir = dirCache[cat.name];
+          const newFileHandle = await targetDir.getFileHandle(item.name, { create: true });
+          const writable = await newFileHandle.createWritable();
+          if (item.fileObj) {
+            await writable.write(item.fileObj);
+          } else {
+            await writable.write(`Sample file generated by DaySort: ${item.name}`);
+          }
+          await writable.close();
+          writtenCount++;
+        }
+
+        const displayPath = getFolderDisplayPath();
+        logActivity(`Created "${displayPath}" with ${enabledCats.length} subfolders and sorted ${writtenCount} file(s).`, 'success');
+        showToast(`Done! Created ${displayPath} and sorted ${writtenCount} file(s).`, 'success');
+      } catch (err) {
+        logActivity(`Failed to write folders/files: ${err.message}`, 'error');
+        showToast(`Error: ${err.message}`, 'error');
+      } finally {
+        runLocalSortBtn.disabled = false;
+        runLocalSortBtn.innerHTML = `
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          Create & Sort Here
+        `;
+      }
+    }
+
+    // =========================================================================
+    // Export: ZIP, password ZIP, or separate files
+    // =========================================================================
+    const exportBtnText = document.getElementById('exportBtnText');
+    const passwordPanel = document.getElementById('passwordPanel');
+    const zipPassword = document.getElementById('zipPassword');
+    const zipPasswordConfirm = document.getElementById('zipPasswordConfirm');
+    const zipEncryption = document.getElementById('zipEncryption');
+    const showPassword = document.getElementById('showPassword');
+
+    function getExportMode() {
+      return document.querySelector('input[name="exportMode"]:checked').value;
+    }
+
+    function updateExportUI() {
+      const mode = getExportMode();
+      passwordPanel.classList.toggle('hidden', mode !== 'locked');
+      exportBtnText.textContent = { zip: 'Download ZIP', locked: 'Download locked ZIP', files: 'Download files' }[mode];
+    }
+
+    function getFileData(item) {
+      return item.fileObj || new Blob([`Sample placeholder file created by DaySort for ${item.name}`]);
+    }
+
+    // Adds " (2)", " (3)"... so files with the same name don't collide
+    function uniquePath(path, used) {
+      const dot = path.lastIndexOf('.');
+      const cut = dot > path.lastIndexOf('/') + 1 ? dot : path.length;
+      let result = path;
+      for (let n = 2; used.has(result.toLowerCase()); n++) {
+        result = `${path.slice(0, cut)} (${n})${path.slice(cut)}`;
+      }
+      used.add(result.toLowerCase());
+      return result;
+    }
+
+    function saveBlob(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    async function buildZip(password, legacy) {
+      zip.configure({ useWebWorkers: false });
+      const writer = new zip.ZipWriter(new zip.BlobWriter('application/zip'));
+      const root = getFolderPathParts().join('/');
+      const used = new Set();
+
+      for (const cat of state.categories.filter(c => c.enabled)) {
+        await writer.add(`${root}/${cat.name}/`, undefined, { directory: true });
+        used.add(`${root}/${cat.name}/`.toLowerCase());
+      }
+      for (const item of state.files) {
+        const path = uniquePath(`${root}/${resolveCategory(item.ext).name}/${item.name}`, used);
+        const options = password
+          ? (legacy ? { password, zipCrypto: true } : { password, encryptionStrength: 3 })
+          : {};
+        await writer.add(path, new zip.BlobReader(getFileData(item)), options);
+      }
+      return writer.close();
+    }
+
+    async function downloadSeparately() {
+      const used = new Set();
+      for (const item of state.files) {
+        saveBlob(getFileData(item), uniquePath(item.name, used));
+        await new Promise(resolve => setTimeout(resolve, 400));
+      }
+    }
+
+    async function runExport() {
+      const mode = getExportMode();
+      const password = mode === 'locked' ? zipPassword.value : '';
+
+      if (mode === 'files' && !state.files.length) {
+        showToast('Add at least one file to download.', 'error');
+        return;
+      }
+      if (mode === 'locked') {
+        if (!state.files.length) {
+          showToast('Add at least one file. Empty folders cannot be locked.', 'error');
+          return;
+        }
+        if (!password) {
+          showToast('Enter a password first.', 'error');
+          zipPassword.focus();
+          return;
+        }
+        if (password !== zipPasswordConfirm.value) {
+          showToast('The passwords do not match.', 'error');
+          zipPasswordConfirm.focus();
+          return;
+        }
+      }
+      if (mode !== 'files' && typeof zip === 'undefined') {
+        showToast('ZIP library failed to load. Check your internet connection.', 'error');
+        return;
+      }
+
+      try {
+        downloadZipBtn.disabled = true;
+        exportBtnText.textContent = 'Working...';
+        let done;
+        if (mode === 'files') {
+          await downloadSeparately();
+          done = `Started ${state.files.length} download(s). Allow multiple downloads if your browser asks.`;
+        } else {
+          const name = `DaySort_${getFolderPathParts().join('-')}.zip`;
+          saveBlob(await buildZip(password, zipEncryption.value === 'legacy'), name);
+          done = mode === 'locked' ? 'Password-protected ZIP downloaded.' : 'ZIP downloaded.';
+          zipPassword.value = zipPasswordConfirm.value = '';
+        }
+        logActivity(done, 'success');
+        showToast(done, 'success');
+      } catch (err) {
+        logActivity(`Export failed: ${err.message}`, 'error');
+        showToast('Export failed. See the activity log.', 'error');
+      } finally {
+        downloadZipBtn.disabled = false;
+        updateExportUI();
+      }
+    }
+
+    // =========================================================================
+    // Event Listeners
+    // =========================================================================
+    datePicker.addEventListener('change', renderTree);
+    formatSelect.addEventListener('change', () => {
+      customPrefixWrapper.classList.toggle('hidden', formatSelect.value !== 'CUSTOM_PREFIX');
+      renderTree();
+    });
+    customPrefixInput.addEventListener('input', renderTree);
+
+    // Drag & drop
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      addFiles(e.target.files);
+      fileInput.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('drop-zone-active');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('drop-zone-active');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files) {
+        addFiles(e.dataTransfer.files);
+      }
+    });
+
+    clearFilesBtn.addEventListener('click', () => {
+      state.files = [];
+      logActivity('Cleared all queued files.');
+      renderTree();
+    });
+
+    loadSamplesBtn.addEventListener('click', loadSampleFiles);
+    selectDestBtn.addEventListener('click', selectDestinationFolder);
+    runLocalSortBtn.addEventListener('click', executeLocalSort);
+    downloadZipBtn.addEventListener('click', runExport);
+    document.querySelectorAll('input[name="exportMode"]').forEach(r => r.addEventListener('change', updateExportUI));
+    showPassword.addEventListener('change', () => {
+      zipPassword.type = zipPasswordConfirm.type = showPassword.checked ? 'text' : 'password';
+    });
+    clearLogBtn.addEventListener('click', () => {
+      state.logs = [];
+      renderLogs();
+    });
+
+    // Add Custom Category
+    addCategoryForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = newCatName.value.trim().replace(/[\/\\:*?"<>|]/g, '_');
+      const rawExts = newCatExts.value
+        .split(',')
+        .map(s => s.trim().toLowerCase().replace(/^\./, ''))
+        .filter(Boolean);
+
+      if (!name || rawExts.length === 0) return;
+
+      const fallbackIdx = state.categories.findIndex(c => c.isFallback);
+      const newCat = {
+        id: 'custom_' + Date.now(),
+        name,
+        enabled: true,
+        isCustom: true,
+        color: 'text-teal-300 bg-teal-500/15 border-teal-500/30',
+        exts: rawExts
+      };
+
+      if (fallbackIdx !== -1) {
+        state.categories.splice(fallbackIdx, 0, newCat);
+      } else {
+        state.categories.push(newCat);
+      }
+
+      newCatName.value = '';
+      newCatExts.value = '';
+      logActivity(`Added custom category "${name}" (${rawExts.map(x => '.' + x).join(', ')}).`, 'success');
+      renderCategories();
+      renderTree();
+    });
+
+    // Start app
+    init();
+    updateExportUI();
+  </script>
+<button id="installBtn" type="button" class="hidden fixed bottom-4 left-4 z-50 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold shadow-xl">Install app</button>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(err => console.warn('Offline support unavailable', err));
+    }
+    let installPrompt = null;
+    const installBtn = document.getElementById('installBtn');
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      installPrompt = e;
+      installBtn.classList.remove('hidden');
+    });
+    installBtn.addEventListener('click', async () => {
+      installBtn.classList.add('hidden');
+      await installPrompt.prompt();
+    });
+    window.addEventListener('appinstalled', () => installBtn.classList.add('hidden'));
+  </script>
+</body>
+</html>
